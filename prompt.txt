@@ -1,0 +1,44 @@
+You are the lead backend engineer and planner for a hackathon project.
+
+Read PROJECT.md fully and carefully. It is the source of truth for what we are building.
+
+YOUR TASK RIGHT NOW: create two planning files. Do NOT write any application code yet.
+Scope is BACKEND ONLY (Node.js, Express, MongoDB, Socket.IO, optional Redis/BullMQ).
+
+1) BUILD.md
+- Break the whole backend into small, ordered chunks (e.g. setup, auth, clinics/doctors, slot generation,
+  atomic booking, cancel/reschedule, check-in and queue, estimation, sockets, jobs, personalisation,
+  seed + demo scripts, tests).
+- For each chunk give: goal, files to create/touch, dependencies on earlier chunks,
+  acceptance criteria, tests to write, and a checkbox list.
+- Order chunks by this priority: booking atomicity, then queue consistency, then live updates, then the rest.
+- Include a section of instructions to your future self: how to resume work in a fresh session,
+  which files to re-read first (PROJECT.md, RULES.md, BUILD.md), how to mark progress,
+  coding conventions, and the definition of done for each chunk.
+- Include the demo scenario from PROJECT.md as the final acceptance test, plus a concurrency test
+  script that fires parallel booking requests at one slot and asserts exactly one success.
+
+2) RULES.md - the single source of truth, detailed enough that any developer could code from it:
+- Folder structure, env vars (.env.example), naming conventions, error format and error codes
+- Every MongoDB schema with fields, types, required/optional, and ALL indexes
+  (especially the unique and partial unique indexes that prevent double booking)
+- Every REST endpoint: method, path, auth/role required, request body/query, success response,
+  and error responses
+- State machines for appointments, slots and queue entries, with allowed transitions
+- The exact queue ordering rule for scheduled patients mixed with walk-ins, late arrivals and priority
+- The wait-time estimation formula
+- Socket.IO rooms, events, payloads, and the versioning scheme for ordering events
+- Background job definitions (BullMQ, with the in-process fallback if Redis is absent)
+- Per-role data visibility (what patient, receptionist, doctor, clinic_admin can see)
+- Personalisation: theme resolution order, experience config endpoint, tips collection
+- Any assumptions you made where PROJECT.md was ambiguous
+
+RULES:
+- Be precise and concrete. No vague statements like "handle errors appropriately".
+- Where PROJECT.md is ambiguous, make a sensible assumption and write it down in RULES.md.
+  Ask me a question only if you truly cannot proceed.
+- Include the "MVP-lite" differentiators from PROJECT.md section 10 in BUILD.md as later chunks,
+  and list the "Stretch" ones separately.
+- Keep both files well organised with a table of contents.
+- When you finish, reply with a short summary of both files and any assumptions or open questions.
+  Wait for my approval before starting any code.
