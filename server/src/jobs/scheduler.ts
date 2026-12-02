@@ -63,6 +63,7 @@ export class DurableScheduler implements JobScheduler {
       const url = new URL(this.config.REDIS_URL);
       const connection = { host: url.hostname, port: Number(url.port || 6379), username: url.username || undefined, password: url.password || undefined, tls: url.protocol === 'rediss:' ? {} : undefined, maxRetriesPerRequest: null };
       this.queue = new Queue('queuecare', { connection });
+      this.queue.on('error', error => this.logger.error({ err: error }, 'BullMQ queue error'));
       this.worker = new Worker('queuecare', async job => { await this.runDueKey(job.data.key as string); }, { connection });
       this.worker.on('error', error => this.logger.error({ err: error }, 'BullMQ worker error'));
     }

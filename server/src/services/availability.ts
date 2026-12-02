@@ -8,6 +8,7 @@ import { Slot } from '../models/Slot.js';
 import { AppError } from '../utils/errors.js';
 import type { AppConfig } from '../config/env.js';
 import type { Principal } from '../middleware/auth.js';
+import { withTransaction } from '../config/db.js';
 
 const missing = () => new AppError(404, 'NOT_FOUND', 'Doctor not found.');
 export async function editableDoctor(id: string, actor: Principal) {
@@ -24,8 +25,9 @@ function validIntervals(intervals: { startMinute: number; endMinute: number }[])
   }
 }
 
-function localInstant(date: string, minute: number, timezone: string) {
+export function localInstant(date: string, minute: number, timezone: string) {
   const day = DateTime.fromISO(date, { zone: timezone });
+  if (minute === 1440) return day.plus({ days: 1 }).startOf('day').toJSDate();
   const hour = Math.floor(minute / 60);
   const value = DateTime.fromObject({ year: day.year, month: day.month, day: day.day, hour, minute: minute % 60 }, { zone: timezone });
   if (!value.isValid || value.hour !== hour || value.minute !== minute % 60) return null;
@@ -55,8 +57,13 @@ export async function generateSlots(doctorId: string, from: string, to: string, 
         const endAt = localInstant(date, minute + doctor.defaultDurationMinutes, clinic.timezone);
         if (!startAt || !endAt || endAt <= startAt || startAt <= new Date()) continue;
         wanted.add(startAt.getTime());
-        const result = await Slot.updateOne({ doctorId, startAt }, { $setOnInsert: { clinicId: doctor.clinicId, doctorId, startAt, endAt, clinicLocalDate: date, status: 'available', generationKey: `${doctorId}:${date}` } }, { upsert: true });
-        if (result.upsertedCount) created++; else existing++;
+        try {
+          const result = await Slot.updateOne({ doctorId, startAt }, { $setOnInsert: { clinicId: doctor.clinicId, doctorId, startAt, endAt, clinicLocalDate: date, status: 'available', generationKey: `${doctorId}:${date}` } }, { upsert: true });
+          if (result.upsertedCount) created++; else existing++;
+        } catch (error) {
+          if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) existing++;
+          else throw error;
+        }
       }
     }
     const stale = await Slot.updateMany({ doctorId, clinicLocalDate: date, status: 'available', startAt: { $nin: [...wanted].map(value => new Date(value)) } }, { $set: { status: 'blocked' } });
@@ -69,11 +76,13 @@ export async function generateSlots(doctorId: string, from: string, to: string, 
 export async function replaceTemplates(doctorId: string, actor: Principal, templates: { dayOfWeek: number; startMinute: number; endMinute: number; effectiveFromLocalDate: string; effectiveToLocalDate?: string }[]) {
   const doctor = await editableDoctor(doctorId, actor);
   for (const day of new Set(templates.map(value => value.dayOfWeek))) validIntervals(templates.filter(value => value.dayOfWeek === day));
-  const futureBooked = await Appointment.exists({ doctorId, status: 'booked', startAt: { $gt: new Date() } });
-  if (futureBooked) throw new AppError(409, 'ILLEGAL_TRANSITION', 'Existing bookings prevent schedule replacement.');
-  await AvailabilityTemplate.deleteMany({ doctorId });
-  const saved = await AvailabilityTemplate.insertMany(templates.map(value => ({ ...value, doctorId: doctor._id, clinicId: doctor.clinicId })));
-  return { templates: saved.map(value => ({ id: String(value._id), dayOfWeek: value.dayOfWeek, startMinute: value.startMinute, endMinute: value.endMinute, effectiveFromLocalDate: value.effectiveFromLocalDate, effectiveToLocalDate: value.effectiveToLocalDate })) };
+  return withTransaction(async session => {
+    const futureBooked = await Appointment.exists({ doctorId, status: 'booked', startAt: { $gt: new Date() } }).session(session);
+    if (futureBooked) throw new AppError(409, 'ILLEGAL_TRANSITION', 'Existing bookings prevent schedule replacement.');
+    await AvailabilityTemplate.deleteMany({ doctorId }, { session });
+    const saved = await AvailabilityTemplate.insertMany(templates.map(value => ({ ...value, doctorId: doctor._id, clinicId: doctor.clinicId })), { session });
+    return { templates: saved.map(value => ({ id: String(value._id), dayOfWeek: value.dayOfWeek, startMinute: value.startMinute, endMinute: value.endMinute, effectiveFromLocalDate: value.effectiveFromLocalDate, effectiveToLocalDate: value.effectiveToLocalDate })) };
+  });
 }
 
 export async function replaceOverride(doctorId: string, date: string, actor: Principal, input: { kind: 'closed' | 'extra_hours'; intervals: { startMinute: number; endMinute: number }[]; reason?: string }) {

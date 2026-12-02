@@ -1,6 +1,7 @@
 import { z } from 'zod';
 const objectId = z.string().regex(/^[a-f\d]{24}$/i);
 const localDate = z.iso.date();
+const timezone = z.string().refine(value => { try { new Intl.DateTimeFormat('en', { timeZone: value }); return true; } catch { return false; } }, 'Invalid IANA timezone');
 const paging = { cursor: objectId.optional(), limit: z.coerce.number().int().min(1).max(100).default(20) };
 export const listQuery = z.object(paging).strict();
 export const clinicIdParam = z.object({ clinicId: objectId }).strict();
@@ -10,7 +11,7 @@ export const slotsQuery = z.object({ from: localDate, to: localDate }).strict();
 export const appointmentListQuery = z.object({ status: z.enum(['booked', 'checked_in', 'in_consultation', 'completed', 'cancelled', 'no_show']).optional(), from: localDate.optional(), to: localDate.optional(), patientId: objectId.optional(), ...paging }).strict();
 export const profilePatch = z.object({ name: z.string().trim().min(1).max(100).optional(), email: z.email().optional(), phone: z.string().regex(/^\+[1-9]\d{7,14}$/).optional(), dateOfBirth: z.iso.datetime().optional(), gender: z.string().trim().max(80).optional(), preferredLanguage: z.enum(['en', 'hi', 'hinglish']).optional(), themePreference: z.enum(['auto', 'soft', 'calm', 'bright', 'maternity']).optional(), accessibilityNeeds: z.array(z.string().max(80)).max(10).optional(), travelMinutes: z.number().int().min(1).max(180).optional() }).strict().refine(value => Object.keys(value).length > 0);
 const hours = z.object({ dayOfWeek: z.number().int().min(0).max(6), startMinute: z.number().int().min(0).max(1439), endMinute: z.number().int().min(1).max(1440) }).strict();
-export const clinicPatch = z.object({ name: z.string().min(1).optional(), address: z.string().min(1).optional(), timezone: z.string().min(1).optional(), openingHours: z.array(hours).optional(), contactPhone: z.string().optional(), contactEmail: z.email().optional(), active: z.boolean().optional() }).strict();
+export const clinicPatch = z.object({ name: z.string().min(1).optional(), address: z.string().min(1).optional(), timezone: timezone.optional(), openingHours: z.array(hours).optional(), contactPhone: z.string().optional(), contactEmail: z.email().optional(), active: z.boolean().optional() }).strict();
 export const clinicCreate = clinicPatch.required({ name: true, address: true, timezone: true, openingHours: true });
 export const staffCreate = z.object({ name: z.string().min(1), email: z.email().optional(), phone: z.string().regex(/^\+[1-9]\d{7,14}$/).optional(), password: z.string().min(10).max(72), role: z.enum(['receptionist', 'doctor', 'clinic_admin']) }).strict().refine(value => Boolean(value.email || value.phone));
 export const doctorCreate = z.object({ userId: objectId, name: z.string().min(1), speciality: z.string().min(1), bio: z.string().optional(), photoUrl: z.url().optional(), defaultDurationMinutes: z.number().int().min(5).max(120) }).strict();

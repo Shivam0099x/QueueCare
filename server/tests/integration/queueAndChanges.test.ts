@@ -13,7 +13,10 @@ import { seedMinimal } from '../../src/seed/minimal.js';
 import { Slot } from '../../src/models/Slot.js';
 import { Appointment } from '../../src/models/Appointment.js';
 import { QueueEntry } from '../../src/models/QueueEntry.js';
+import { QueueAudit } from '../../src/models/QueueAudit.js';
+import { OutboxEvent } from '../../src/models/OutboxEvent.js';
 import { User } from '../../src/models/User.js';
+import { rescheduleAppointment } from '../../src/services/appointmentChanges.js';
 import { clinicLocalDate } from '../../src/utils/time.js';
 import { createLogger } from '../../src/utils/logger.js';
 import { testConfig } from '../helpers/config.js';
@@ -69,6 +72,45 @@ describe('appointment changes and queue', () => {
     expect((await Slot.findById(seed.slot._id))?.status).toBe('available');
   });
 
+  it('keeps distinct appointment events across repeated reschedules', async () => {
+    const seed = await seedMinimal();
+    const token = await login(seed.patients[0]!.email!, seed.password);
+    const appointmentId = await book(seed.slot.id, token);
+    const targets = await Slot.insertMany([1, 2].map(i => ({ clinicId: seed.clinic._id, doctorId: seed.doctor._id, startAt: new Date(seed.slot.endAt.getTime() + i * 30 * 60_000), endAt: new Date(seed.slot.endAt.getTime() + i * 30 * 60_000 + 15 * 60_000), clinicLocalDate: seed.slot.clinicLocalDate, status: 'available', generationKey: key() })));
+    for (const target of targets) {
+      const response = await request(app).post(`/api/v1/appointments/${appointmentId}/reschedule`).set('Authorization', `Bearer ${token}`).set('Idempotency-Key', key()).send({ newSlotId: String(target._id) });
+      expect(response.status).toBe(200);
+    }
+    expect(await OutboxEvent.countDocuments({ aggregateId: appointmentId, kind: 'rescheduled' })).toBe(2);
+  });
+
+  it('allocates unique tokens for simultaneous check-ins', async () => {
+    const seed = await todaySeed();
+    const secondToken = await login(seed.patients[1]!.email!, seed.password);
+    const secondSlot = await Slot.create({ clinicId: seed.clinic._id, doctorId: seed.doctor._id, startAt: new Date(seed.slot.endAt.getTime() + 60_000), endAt: new Date(seed.slot.endAt.getTime() + 16 * 60_000), clinicLocalDate: seed.slot.clinicLocalDate, status: 'available', generationKey: key() });
+    const firstAppointment = await book(seed.slot.id, seed.patientToken);
+    const secondAppointment = await book(String(secondSlot._id), secondToken);
+    const results = await Promise.all([[firstAppointment, seed.patientToken], [secondAppointment, secondToken]].map(([id, token]) => request(app).post(`/api/v1/appointments/${id}/check-in`).set('Authorization', `Bearer ${token}`).send({})));
+    expect(results.map(result => result.status)).toEqual([200, 200]);
+    expect(new Set(results.map(result => result.body.queueEntry.tokenNumber)).size).toBe(2);
+  });
+
+  it('rolls back a failed reschedule and closes a past slot on staff cancellation', async () => {
+    const seed = await seedMinimal();
+    const patientToken = await login(seed.patients[0]!.email!, seed.password);
+    const appointmentId = await book(seed.slot.id, patientToken);
+    const target = await Slot.create({ clinicId: seed.clinic._id, doctorId: seed.doctor._id, startAt: new Date(seed.slot.endAt.getTime() + 60_000), endAt: new Date(seed.slot.endAt.getTime() + 16 * 60_000), clinicLocalDate: seed.slot.clinicLocalDate, status: 'available', generationKey: key() });
+    await expect(rescheduleAppointment(appointmentId, { id: String(seed.patients[0]!._id), role: 'patient' }, target.id, key(), { afterNewSlotReserved: async () => { throw new Error('reschedule rollback'); } })).rejects.toThrow('reschedule rollback');
+    expect((await Slot.findById(target._id))?.status).toBe('available');
+    expect((await Slot.findById(seed.slot._id))?.status).toBe('booked');
+    await Appointment.updateOne({ _id: appointmentId }, { $set: { startAt: new Date(Date.now() - 60_000) } });
+    const reception = await User.create({ role: 'receptionist', clinicId: seed.clinic._id, name: 'Reception', email: `reception-${key()}@example.test`, passwordHash: seed.doctorUser.passwordHash });
+    const staffToken = await login(reception.email!, seed.password);
+    const cancelled = await request(app).post(`/api/v1/appointments/${appointmentId}/cancel`).set('Authorization', `Bearer ${staffToken}`).send({ reason: 'Past visit cancelled by staff' });
+    expect(cancelled.status).toBe(200);
+    expect((await Slot.findById(seed.slot._id))?.status).toBe('blocked');
+  });
+
   it('cancels a checked-in patient and removes the queue entry in one commit', async () => {
     const seed = await todaySeed();
     const appointmentId = await book(seed.slot.id, seed.patientToken);
@@ -101,6 +143,22 @@ describe('appointment changes and queue', () => {
     expect(calls.filter(result => result.status === 200)).toHaveLength(1);
     expect(calls.filter(result => result.status === 409)).toHaveLength(1);
     expect(await QueueEntry.countDocuments({ queueDayId: (await QueueEntry.findById(checked.body.queueEntry.id))!.queueDayId, status: 'called' })).toBe(1);
+  });
+
+  it('audits priority and manual reorder within one band', async () => {
+    const seed = await todaySeed();
+    const first = await request(app).post(`/api/v1/clinics/${seed.clinic.id}/walk-ins`).set('Authorization', `Bearer ${seed.receptionToken}`).send({ doctorId: seed.doctor.id, name: 'First' });
+    const second = await request(app).post(`/api/v1/clinics/${seed.clinic.id}/walk-ins`).set('Authorization', `Bearer ${seed.receptionToken}`).send({ doctorId: seed.doctor.id, name: 'Second' });
+    const id = second.body.queueEntry.id as string;
+    const moved = await request(app).post(`/api/v1/queue-entries/${id}/reorder`).set('Authorization', `Bearer ${seed.receptionToken}`).send({ position: 1, expectedVersion: second.body.queueVersion, reason: 'Desk order correction' });
+    expect(moved.status).toBe(200);
+    const snapshot = await request(app).get(`/api/v1/doctors/${seed.doctor.id}/queue`).set('Authorization', `Bearer ${seed.doctorToken}`);
+    expect(snapshot.body.entries[0].id).toBe(id);
+    expect(await QueueAudit.countDocuments({ entryId: id, action: 'reorder', reason: 'Desk order correction' })).toBe(1);
+    const priority = await request(app).post(`/api/v1/queue-entries/${first.body.queueEntry.id}/priority`).set('Authorization', `Bearer ${seed.receptionToken}`).send({ priority: true, reason: 'Urgent' });
+    expect(priority.status).toBe(200);
+    const after = await request(app).get(`/api/v1/doctors/${seed.doctor.id}/queue`).set('Authorization', `Bearer ${seed.doctorToken}`);
+    expect(after.body.entries[0].id).toBe(first.body.queueEntry.id);
   });
 
   it('delivers a patient-only live position update after a committed queue change', async () => {

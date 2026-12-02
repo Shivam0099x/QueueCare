@@ -277,16 +277,17 @@ export async function setDoctorStatus(doctorId: string, actor: Actor, input: { d
   return withTransaction(async session => {
     const locked = await lockQueueDay(day._id, session);
     if (!locked) throw illegal('Queue is closed.');
-    const before = { delayMinutes: doctor.delayMinutes, breakUntil: doctor.breakUntil?.toISOString() ?? null };
-    if (input.delayMinutes !== undefined) doctor.delayMinutes = input.delayMinutes;
-    if (input.breakUntil !== undefined) doctor.breakUntil = input.breakUntil ? new Date(input.breakUntil) : undefined;
-    if (doctor.breakUntil && doctor.breakUntil <= new Date()) throw illegal('Break must end in the future.');
-    await doctor.save({ session });
-    const entryId = new Types.ObjectId();
-    const queueVersion = await recordQueueMutation(day._id, entryId, objectId(actor.id), 'doctor_delay', before, { delayMinutes: doctor.delayMinutes, breakUntil: doctor.breakUntil?.toISOString() ?? null }, session);
+    const currentDoctor = await Doctor.findById(doctorId).session(session);
+    if (!currentDoctor) throw new AppError(404, 'NOT_FOUND', 'Doctor not found.');
+    const before = { delayMinutes: currentDoctor.delayMinutes, breakUntil: currentDoctor.breakUntil?.toISOString() ?? null };
+    if (input.delayMinutes !== undefined) currentDoctor.delayMinutes = input.delayMinutes;
+    if (input.breakUntil !== undefined) currentDoctor.breakUntil = input.breakUntil ? new Date(input.breakUntil) : undefined;
+    if (currentDoctor.breakUntil && currentDoctor.breakUntil <= new Date()) throw illegal('Break must end in the future.');
+    await currentDoctor.save({ session });
+    const queueVersion = await recordQueueMutation(day._id, undefined, objectId(actor.id), 'doctor_delay', before, { delayMinutes: currentDoctor.delayMinutes, breakUntil: currentDoctor.breakUntil?.toISOString() ?? null }, session);
     const waiting = await QueueEntry.find({ queueDayId: day._id, status: { $in: ['waiting', 'called'] }, patientId: { $exists: true } }).session(session);
     for (const entry of waiting) await notifyOnce({ userId: entry.patientId!, clinicId: doctor.clinicId, appointmentId: entry.appointmentId, kind: 'doctor_delay', dedupeKey: `doctor_delay:${day._id}:${queueVersion}:${entry.patientId}` }, session);
-    return { doctorId, delayMinutes: doctor.delayMinutes, breakUntil: doctor.breakUntil?.toISOString() ?? null, queueVersion };
+    return { doctorId, delayMinutes: currentDoctor.delayMinutes, breakUntil: currentDoctor.breakUntil?.toISOString() ?? null, queueVersion };
   });
 }
 

@@ -29,14 +29,18 @@ export function createSocketServer(server: HttpServer, config: AppConfig) {
       next(new Error('UNAUTHORIZED'));
     }
   });
-  io.on('connection', async socket => {
-    socket.join(`user:${socket.data.userId}`);
-    if (socket.data.role === 'doctor' && socket.data.doctorId) socket.join(`doctor:${socket.data.doctorId}:queue`);
-    if (['receptionist', 'clinic_admin'].includes(socket.data.role) && socket.data.clinicId) {
-      socket.join(`clinic:${socket.data.clinicId}:reception`);
-      const doctors = await Doctor.find({ clinicId: socket.data.clinicId, active: true }).select('_id');
-      for (const doctor of doctors) socket.join(`doctor:${doctor._id}:queue`);
-    }
+  io.on('connection', socket => {
+    void (async () => {
+      try {
+        socket.join(`user:${socket.data.userId}`);
+        if (socket.data.role === 'doctor' && socket.data.doctorId) socket.join(`doctor:${socket.data.doctorId}:queue`);
+        if (['receptionist', 'clinic_admin'].includes(socket.data.role) && socket.data.clinicId) {
+          socket.join(`clinic:${socket.data.clinicId}:reception`);
+          const doctors = await Doctor.find({ clinicId: socket.data.clinicId, active: true }).select('_id');
+          for (const doctor of doctors) socket.join(`doctor:${doctor._id}:queue`);
+        }
+      } catch { socket.disconnect(true); }
+    })();
   });
   return io;
 }

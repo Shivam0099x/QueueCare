@@ -15,7 +15,6 @@ export const envSchema = z.object({
   PUBLIC_BASE_URL: origin.optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   SLOT_WINDOW_DAYS: positiveInt(14),
-  SLOT_STEP_MINUTES: positiveInt(5),
   SELF_CANCEL_CUTOFF_MINUTES: positiveInt(30),
   LATE_GRACE_MINUTES: positiveInt(10),
   NO_SHOW_GRACE_MINUTES: positiveInt(15),

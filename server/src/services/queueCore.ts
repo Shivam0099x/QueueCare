@@ -1,4 +1,5 @@
 import type { ClientSession, Types } from 'mongoose';
+import { randomUUID } from 'node:crypto';
 import { QueueDay } from '../models/QueueDay.js';
 import { QueueAudit } from '../models/QueueAudit.js';
 import { OutboxEvent } from '../models/OutboxEvent.js';
@@ -23,15 +24,15 @@ export async function nextQueueToken(queueDayId: Types.ObjectId, session: Client
   return day.nextToken;
 }
 
-export async function recordQueueMutation(queueDayId: Types.ObjectId, entryId: Types.ObjectId, actorId: Types.ObjectId | undefined, action: string, before: Record<string, unknown>, after: Record<string, unknown>, session: ClientSession, reason?: string) {
+export async function recordQueueMutation(queueDayId: Types.ObjectId, entryId: Types.ObjectId | undefined, actorId: Types.ObjectId | undefined, action: string, before: Record<string, unknown>, after: Record<string, unknown>, session: ClientSession, reason?: string) {
   const day = await QueueDay.findByIdAndUpdate(queueDayId, { $inc: { version: 1 } }, { session, returnDocument: 'after' });
   if (!day) throw new Error('Queue day missing');
   const at = new Date();
   await QueueAudit.create([{ queueDayId, queueVersion: day.version, entryId, actorId, action, reason, before, after, at }], { session });
-  await OutboxEvent.create([{ eventKey: `queue:${queueDayId}:${day.version}`, aggregate: 'queue', aggregateId: queueDayId, version: day.version, kind: action, payload: { queueDayId: String(queueDayId), entryId: String(entryId), actorId: actorId ? String(actorId) : null }, nextAttemptAt: at }], { session });
+  await OutboxEvent.create([{ eventKey: `queue:${queueDayId}:${day.version}`, aggregate: 'queue', aggregateId: queueDayId, version: day.version, kind: action, payload: { queueDayId: String(queueDayId), entryId: entryId ? String(entryId) : null, actorId: actorId ? String(actorId) : null }, nextAttemptAt: at }], { session });
   return day.version;
 }
 
 export async function recordAppointmentEvent(appointmentId: Types.ObjectId, kind: string, session: ClientSession) {
-  await OutboxEvent.create([{ eventKey: `appointment:${appointmentId}:${kind}`, aggregate: 'appointment', aggregateId: appointmentId, kind, payload: { appointmentId: String(appointmentId) }, nextAttemptAt: new Date() }], { session });
+  await OutboxEvent.create([{ eventKey: `appointment:${appointmentId}:${kind}:${randomUUID()}`, aggregate: 'appointment', aggregateId: appointmentId, kind, payload: { appointmentId: String(appointmentId) }, nextAttemptAt: new Date() }], { session });
 }
