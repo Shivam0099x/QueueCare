@@ -6,7 +6,7 @@ import { allowRoles } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 import { emptyBody, emptyQuery, emptyParams } from '../validators/auth.js';
 import { appointmentListQuery, clinicCreate, clinicIdParam, clinicPatch, dateParam, doctorCreate, doctorIdParam, doctorPatch, listQuery, overrideBody, slotsQuery, staffCreate, templatesBody } from '../validators/management.js';
-import { createDoctor, createStaff, listClinics, listDoctors, listSlots, updateClinic, updateDoctor } from '../services/management.js';
+import { createClinic, createDoctor, createStaff, listClinics, listDoctors, listSlots, updateClinic, updateDoctor } from '../services/management.js';
 import { editableDoctor, generateSlots, replaceOverride, replaceTemplates } from '../services/availability.js';
 import { Clinic } from '../models/Clinic.js';
 import { AppError } from '../utils/errors.js';
@@ -21,9 +21,7 @@ export function managementRouter(config: AppConfig) {
     res.json(await listSlots(res.locals.input.params.doctorId, from, to));
   });
   router.post('/clinics', authenticate(config), allowRoles('clinic_admin'), validate({ body: clinicCreate, query: emptyQuery, params: emptyParams }), async (_req, res) => {
-    if (config.NODE_ENV === 'production') throw new AppError(403, 'FORBIDDEN', 'Clinic creation is an operator action.');
-    const clinic = await Clinic.create(res.locals.input.body);
-    res.status(201).json({ clinic: { id: String(clinic._id), name: clinic.name, address: clinic.address, timezone: clinic.timezone, openingHours: clinic.openingHours, active: clinic.active } });
+    res.status(201).json(await createClinic(_req.principal!, config, res.locals.input.body));
   });
   router.patch('/clinics/:clinicId', authenticate(config), allowRoles('clinic_admin'), validate({ body: clinicPatch, query: emptyQuery, params: clinicIdParam }), async (req, res) => res.json(await updateClinic(res.locals.input.params.clinicId, req.principal!, res.locals.input.body)));
   router.post('/clinics/:clinicId/staff', authenticate(config), allowRoles('clinic_admin'), validate({ body: staffCreate, query: emptyQuery, params: clinicIdParam }), async (req, res) => res.status(201).json(await createStaff(res.locals.input.params.clinicId, req.principal!, res.locals.input.body)));

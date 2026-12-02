@@ -8,6 +8,8 @@ import { Slot } from '../models/Slot.js';
 import { Appointment } from '../models/Appointment.js';
 import { AppError } from '../utils/errors.js';
 import { appointmentProjection } from './booking.js';
+import { withTransaction } from '../config/db.js';
+import type { AppConfig } from '../config/env.js';
 
 const missing = (name: string) => new AppError(404, 'NOT_FOUND', `${name} not found.`);
 const conflict = (message: string) => new AppError(409, 'ILLEGAL_TRANSITION', message);
@@ -32,6 +34,7 @@ export async function listSlots(doctorId: string, from: string, to: string) {
   return { items: rows.map(row => ({ id: String(row._id), startAt: row.startAt.toISOString(), endAt: row.endAt.toISOString(), status: 'available' })) };
 }
 export async function updateMe(actor: Principal, patch: Record<string, unknown>) {
+  if (actor.role !== 'patient' && Object.keys(patch).some(key => !['name', 'email', 'phone'].includes(key))) throw new AppError(403, 'FORBIDDEN', 'Staff may change only name and contact.');
   const allowed = actor.role === 'patient' ? patch : Object.fromEntries(Object.entries(patch).filter(([key]) => ['name', 'email', 'phone'].includes(key)));
   try {
     const user = await User.findByIdAndUpdate(actor.id, { $set: allowed }, { returnDocument: 'after', runValidators: true });
@@ -55,11 +58,19 @@ export async function createStaff(clinicId: string, actor: Principal, input: { n
 }
 export async function createDoctor(clinicId: string, actor: Principal, input: { userId: string; name: string; speciality: string; bio?: string; photoUrl?: string; defaultDurationMinutes: number }) {
   if (actor.role !== 'clinic_admin' || actor.clinicId !== clinicId) throw missing('Clinic');
-  const user = await User.findOne({ _id: input.userId, clinicId, role: 'doctor', doctorId: null });
-  if (!user) throw conflict('Doctor account is unavailable or already linked.');
-  const doctor = await Doctor.create({ clinicId, userId: user._id, name: input.name, speciality: input.speciality, bio: input.bio, photoUrl: input.photoUrl, defaultDurationMinutes: input.defaultDurationMinutes });
-  user.doctorId = doctor._id; await user.save();
-  return { doctor: { id: String(doctor._id), clinicId, name: doctor.name, speciality: doctor.speciality, defaultDurationMinutes: doctor.defaultDurationMinutes } };
+  return withTransaction(async session => {
+    const user = await User.findOne({ _id: input.userId, clinicId, role: 'doctor', doctorId: null }).session(session);
+    if (!user) throw conflict('Doctor account is unavailable or already linked.');
+    const [doctor] = await Doctor.create([{ clinicId, userId: user._id, name: input.name, speciality: input.speciality, bio: input.bio, photoUrl: input.photoUrl, defaultDurationMinutes: input.defaultDurationMinutes }], { session });
+    if (!doctor) throw new Error('Doctor insert failed');
+    user.doctorId = doctor._id; await user.save({ session });
+    return { doctor: { id: String(doctor._id), clinicId, name: doctor.name, speciality: doctor.speciality, defaultDurationMinutes: doctor.defaultDurationMinutes } };
+  });
+}
+export async function createClinic(actor: Principal, config: AppConfig, input: { name: string; address: string; timezone: string; openingHours: { dayOfWeek: number; startMinute: number; endMinute: number }[] }) {
+  if (config.NODE_ENV === 'production' || actor.role !== 'clinic_admin') throw new AppError(403, 'FORBIDDEN', 'Clinic creation is an operator action.');
+  const clinic = await Clinic.create(input);
+  return { clinic: { id: String(clinic._id), name: clinic.name, address: clinic.address, timezone: clinic.timezone, openingHours: clinic.openingHours, active: clinic.active } };
 }
 export async function updateDoctor(id: string, actor: Principal, patch: Record<string, unknown>) {
   const doctor = await Doctor.findById(id);

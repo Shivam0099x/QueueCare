@@ -5,13 +5,12 @@ import { Appointment, activeAppointmentStatuses } from '../models/Appointment.js
 import { Clinic } from '../models/Clinic.js';
 import { Doctor } from '../models/Doctor.js';
 import { IdempotencyRecord } from '../models/IdempotencyRecord.js';
-import { OutboxEvent } from '../models/OutboxEvent.js';
 import { QueueEntry } from '../models/QueueEntry.js';
 import { Slot } from '../models/Slot.js';
 import { User } from '../models/User.js';
 import { AppError } from '../utils/errors.js';
 import { appointmentProjection, type BookingResult } from './booking.js';
-import { lockQueueDay, recordQueueMutation } from './queueCore.js';
+import { lockQueueDay, recordAppointmentEvent, recordQueueMutation } from './queueCore.js';
 import type { Principal } from '../middleware/auth.js';
 import type { AppConfig } from '../config/env.js';
 
@@ -46,12 +45,12 @@ export async function cancelAppointment(id: string, actor: Principal, reason: st
       entry.status = 'cancelled'; entry.cancelledAt = now; await entry.save({ session });
       queueVersion = await recordQueueMutation(entry.queueDayId, entry._id, new Types.ObjectId(actor.id), 'appointment_cancelled', before, { status: 'cancelled', tokenNumber: entry.tokenNumber }, session, reason);
     }
-    await OutboxEvent.create([{ eventKey: `appointment:${id}:cancelled`, aggregate: 'appointment', aggregateId: appointment._id, kind: 'cancelled', payload: { appointmentId: id }, nextAttemptAt: now }], { session });
+    await recordAppointmentEvent(appointment._id, 'cancelled', session);
     return { appointment: { id, status: 'cancelled', cancelledAt: now.toISOString() }, ...(queueVersion !== undefined ? { queueVersion } : {}) };
   });
 }
 
-export async function rescheduleAppointment(id: string, actor: Principal, newSlotId: string, key: string): Promise<BookingResult> {
+export async function rescheduleAppointment(id: string, actor: Principal, newSlotId: string, key: string, hooks: { afterNewSlotReserved?: () => Promise<void> } = {}): Promise<BookingResult> {
   const initial = await Appointment.findById(id);
   if (!initial || !authorized(initial, actor, true)) throw new AppError(404, 'NOT_FOUND', 'Appointment not found.');
   const scope = `POST /appointments/${id}/reschedule`;
@@ -78,6 +77,7 @@ export async function rescheduleAppointment(id: string, actor: Principal, newSlo
         if (duplicate || overlap) throw new AppError(409, 'DUPLICATE_BOOKING', 'You already have an appointment at that time.');
         const reserved = await Slot.findOneAndUpdate({ _id: target._id, status: 'available' }, { $set: { status: 'booked', appointmentId: appointment._id } }, { session, returnDocument: 'after' });
         if (!reserved) throw new AppError(409, 'SLOT_TAKEN', 'This time is no longer available.');
+        await hooks.afterNewSlotReserved?.();
         const oldSlotId = appointment.slotId;
         appointment.rescheduleHistory.push({ fromSlotId: oldSlotId, toSlotId: target._id, at: new Date(), actorId: new Types.ObjectId(actor.id) });
         appointment.slotId = target._id; appointment.clinicId = target.clinicId; appointment.doctorId = target.doctorId;
@@ -87,7 +87,7 @@ export async function rescheduleAppointment(id: string, actor: Principal, newSlo
         await Slot.updateOne({ _id: oldSlotId, appointmentId: appointment._id }, { $set: { status: oldSlot && oldSlot.startAt > new Date() ? 'available' : 'blocked' }, $unset: { appointmentId: 1 } }, { session });
         const body = { appointment: { ...appointmentProjection(appointment), rescheduleHistory: appointment.rescheduleHistory.map(item => ({ fromSlotId: String(item.fromSlotId), toSlotId: String(item.toSlotId), at: item.at?.toISOString() ?? null, actorId: String(item.actorId) })) } };
         await IdempotencyRecord.create([{ actorId: actor.id, scope, key, requestHash: hash, responseStatus: 200, responseBody: body, expiresAt: new Date(Date.now() + 24 * 60 * 60_000) }], { session });
-        await OutboxEvent.create([{ eventKey: `appointment:${id}:rescheduled:${target._id}`, aggregate: 'appointment', aggregateId: appointment._id, kind: 'rescheduled', payload: { appointmentId: id }, nextAttemptAt: new Date() }], { session });
+        await recordAppointmentEvent(appointment._id, 'rescheduled', session);
         return { status: 200, body };
       });
     } catch (error) {
@@ -95,6 +95,11 @@ export async function rescheduleAppointment(id: string, actor: Principal, newSlo
       if (replay) {
         if (replay.requestHash !== hash) throw new AppError(409, 'IDEMPOTENCY_CONFLICT', 'This key was used for a different request.');
         return { status: replay.responseStatus, body: replay.responseBody as Record<string, unknown> };
+      }
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
+        const duplicate = error as { keyPattern?: Record<string, number> };
+        if (duplicate.keyPattern?.slotId) throw new AppError(409, 'SLOT_TAKEN', 'This time is no longer available.');
+        if (duplicate.keyPattern?.patientId) throw new AppError(409, 'DUPLICATE_BOOKING', 'You already have an appointment at that time.');
       }
       const transient = typeof error === 'object' && error !== null && 'hasErrorLabel' in error && typeof error.hasErrorLabel === 'function' && error.hasErrorLabel('TransientTransactionError');
       if (transient && attempt < 4) continue;
