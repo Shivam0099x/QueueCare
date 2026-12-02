@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { io, type Socket } from 'socket.io-client';
+import { getAccessToken, refreshAccessToken } from '../api/client';
 import { experienceApi } from '../api/endpoints';
 import type {
   AppointmentUpdatedEvent,
@@ -130,7 +131,9 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     }
 
     const socket = io(SOCKET_BASE || '/', {
-      auth: { token: accessToken },
+      auth: cb => {
+        cb({ token: getAccessToken() ?? accessToken });
+      },
       transports: ['websocket', 'polling'],
       withCredentials: true,
     });
@@ -145,8 +148,11 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       setConnectionState(navigator.onLine ? 'reconnecting' : 'offline');
     });
 
-    socket.on('connect_error', () => {
+    socket.on('connect_error', async err => {
       setConnectionState(navigator.onLine ? 'reconnecting' : 'offline');
+      if (err?.message === 'UNAUTHORIZED') {
+        await refreshAccessToken();
+      }
     });
 
     socket.on('queue:position', (payload: QueuePositionEvent) => {

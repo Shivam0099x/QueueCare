@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { experienceApi } from '../api/endpoints';
+import { EmptyAlertsIllustration } from '../assets/illustrations';
 import { PatientLayout } from '../components/PatientLayout';
 import { AlertBanner, BtnSecondary, Icon, SkeletonBlock } from '../components/ui';
 import { useSocket } from '../context/SocketContext';
@@ -84,7 +85,7 @@ export function AlertsPage() {
   const unreadCount = items.filter(i => !i.readAt).length;
 
   return (
-    <PatientLayout title="Alerts">
+    <PatientLayout title="Alerts" maxWidthClass="max-w-[720px]">
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <div>
@@ -120,18 +121,9 @@ export function AlertsPage() {
         ) : items.length === 0 ? (
           <div className="py-8 flex flex-col items-center gap-6">
             <div className="text-center flex flex-col items-center gap-3">
-              <div className="relative flex items-center justify-center mb-1">
-                <div className="w-24 h-24 rounded-full bg-accent-bg/70 flex items-center justify-center">
-                  <div className="w-16 h-16 rounded-full bg-accent-bg flex items-center justify-center">
-                    <Icon name="notifications_none" className="text-[34px] text-primary" />
-                  </div>
-                </div>
-                <div className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-sm">
-                  <Icon name="check" className="text-[18px]" />
-                </div>
-              </div>
+              <EmptyAlertsIllustration className="w-28 h-28 mb-1" />
               <h3 className="text-[18px] font-bold text-text">You&apos;re all caught up</h3>
-              <p className="text-[14px] text-text-muted max-w-[280px]">
+              <p className="text-[14px] text-text-muted max-w-[300px]">
                 We&apos;ll alert you before your visit or if the queue moves.
               </p>
             </div>

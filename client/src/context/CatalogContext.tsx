@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { discoveryApi } from '../api/endpoints';
 import type { Clinic, Doctor } from '../types/api';
+import { useAuth } from './AuthContext';
 
 interface CatalogContextValue {
   clinicsById: Record<string, Clinic>;
@@ -15,11 +16,22 @@ interface CatalogContextValue {
 const CatalogContext = createContext<CatalogContextValue | null>(null);
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
+  const { authStatus } = useAuth();
   const [clinicsById, setClinicsById] = useState<Record<string, Clinic>>({});
   const [doctorsById, setDoctorsById] = useState<Record<string, Doctor>>({});
   const [doctorsByClinic, setDoctorsByClinic] = useState<Record<string, Doctor[]>>({});
   const clinicsLoadedRef = useRef(false);
   const loadedClinicDoctorsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (authStatus === 'unauthenticated') {
+      clinicsLoadedRef.current = false;
+      loadedClinicDoctorsRef.current.clear();
+      setClinicsById({});
+      setDoctorsById({});
+      setDoctorsByClinic({});
+    }
+  }, [authStatus]);
 
   const ensureClinics = useCallback(async (): Promise<Clinic[]> => {
     if (clinicsLoadedRef.current && Object.keys(clinicsById).length > 0) {

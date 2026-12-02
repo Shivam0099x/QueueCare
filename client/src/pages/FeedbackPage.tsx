@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { appointmentsApi, experienceApi } from '../api/endpoints';
+import { ThankYouIllustration } from '../assets/illustrations';
 import { PatientLayout } from '../components/PatientLayout';
 import { AlertBanner, BtnPrimary, Icon, SkeletonBlock } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
@@ -101,6 +102,7 @@ export function FeedbackPage() {
       title="Visit Complete"
       showBack
       hideTabs
+      maxWidthClass="max-w-[720px]"
       rightSlot={
         <Link
           to="/home"
@@ -113,19 +115,9 @@ export function FeedbackPage() {
       {loading ? (
         <SkeletonBlock className="h-64 rounded-2xl" />
       ) : (
-        <div className="flex flex-col gap-6 pt-2">
-          {/* Warm Leaf-Heart Emblem */}
+        <div className="flex flex-col gap-6 pt-2 max-w-[560px] mx-auto">
           <div className="flex flex-col items-center text-center">
-            <div className="w-16 h-16 rounded-full bg-accent-bg flex items-center justify-center mb-3">
-              <svg className="w-9 h-9" fill="none" viewBox="0 0 48 48" aria-hidden="true">
-                <path
-                  d="M14 34C14 22 25 13 36 12C36 23 29 34 17 34C15.8 34 14.8 34 14 34Z"
-                  fill="var(--qc-primary)"
-                  fillOpacity="0.85"
-                />
-                <path d="M15 33C21 27 28 21 35 13" stroke="var(--qc-bg)" strokeWidth="2" strokeLinecap="round" />
-              </svg>
-            </div>
+            <ThankYouIllustration className="w-24 h-24 md:w-28 md:h-28 mb-2" />
             <h2 className="text-[24px] font-bold text-text leading-tight">
               Thank you for visiting today, {firstName}
             </h2>
@@ -140,7 +132,7 @@ export function FeedbackPage() {
           {error && <AlertBanner tone="danger" message={error} />}
 
           {/* Single Hero Surface: 1-5 Emoji Rating */}
-          <section className="bg-surface rounded-2xl border border-border-subtle p-5 shadow-sm flex flex-col gap-5">
+          <section className="bg-surface rounded-2xl border border-border-subtle p-5 md:p-6 shadow-sm flex flex-col gap-5">
             {submitted ? (
               <div className="text-center py-3 flex flex-col items-center gap-3">
                 <div className="w-12 h-12 rounded-full bg-success-bg text-success-text flex items-center justify-center">
@@ -162,7 +154,7 @@ export function FeedbackPage() {
                 <div
                   role="radiogroup"
                   aria-label="Visit experience rating"
-                  className="grid grid-cols-5 gap-1.5"
+                  className="grid grid-cols-5 gap-1.5 sm:gap-2.5"
                 >
                   {RATINGS.map(item => {
                     const selected = rating === item.value;
@@ -194,15 +186,17 @@ export function FeedbackPage() {
                   })}
                 </div>
 
-                <BtnPrimary
-                  loading={submitting}
-                  loadingText="Sending..."
-                  disabled={rating === null || !navigator.onLine}
-                  onClick={() => void handleSubmit()}
-                >
-                  <span>Send rating</span>
-                  <Icon name="arrow_forward" className="text-[18px]" />
-                </BtnPrimary>
+                <div className="flex justify-center">
+                  <BtnPrimary
+                    loading={submitting}
+                    loadingText="Sending..."
+                    disabled={rating === null || !navigator.onLine}
+                    onClick={() => void handleSubmit()}
+                  >
+                    <span>Send rating</span>
+                    <Icon name="arrow_forward" className="text-[18px]" />
+                  </BtnPrimary>
+                </div>
               </>
             )}
           </section>

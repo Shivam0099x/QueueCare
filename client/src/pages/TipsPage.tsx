@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { experienceApi } from '../api/endpoints';
+import { CalmWaitingIllustration } from '../assets/illustrations';
 import { PatientLayout } from '../components/PatientLayout';
 import { AlertBanner, BtnPrimary, Icon, SkeletonBlock } from '../components/ui';
 import type { TipContext, TipItem } from '../types/api';
@@ -66,10 +67,10 @@ export function TipsPage() {
           : { text: 'Breathe out', timer: `${12 - cyclePos}s`, scale: 'scale-95' };
 
   return (
-    <PatientLayout title="Calm Waiting" showBack hideTabs>
+    <PatientLayout title="Calm Waiting" showBack hideTabs maxWidthClass="max-w-[720px]">
       <div className="flex flex-col gap-5">
         {/* Context Filter Pills */}
-        <div className="-mx-4 px-4 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <div className="-mx-4 px-4 md:mx-0 md:px-0 flex md:flex-wrap items-center gap-2 overflow-x-auto md:overflow-visible no-scrollbar pb-1">
           {CONTEXTS.map(c => {
             const active = context === c.key;
             return (
@@ -91,15 +92,18 @@ export function TipsPage() {
 
         {/* Interactive Breathing Card */}
         {(context === 'breathing' || context === 'waiting') && (
-          <section className="bg-surface rounded-2xl border border-border-subtle p-5 shadow-sm flex flex-col items-center gap-4">
-            <div className="w-full flex items-center justify-between">
+          <section className="bg-surface rounded-2xl border border-border-subtle p-5 md:p-6 shadow-sm flex flex-col items-center gap-4">
+            <div className="w-full flex items-center justify-between gap-3">
               <div className="flex items-center gap-1.5 text-primary">
                 <Icon name="self_improvement" filled className="text-[20px]" />
                 <span className="text-[12px] font-bold uppercase tracking-wider">Mindful pause</span>
               </div>
-              <span className="text-[12px] font-semibold text-text-muted tabular-nums">
-                4s · 4s · 4s
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="text-[12px] font-semibold text-text-muted tabular-nums">
+                  4s · 4s · 4s
+                </span>
+                <CalmWaitingIllustration className="w-12 h-12 hidden sm:block shrink-0" />
+              </div>
             </div>
 
             <div className="relative w-40 h-40 my-2 flex items-center justify-center">

@@ -11,6 +11,7 @@ interface PatientLayoutProps {
   hideTabs?: boolean;
   rightSlot?: ReactNode;
   stepProgress?: number; // 0..100 for linear booking flow
+  maxWidthClass?: string;
   children: ReactNode;
 }
 
@@ -28,6 +29,7 @@ export function PatientLayout({
   hideTabs = false,
   rightSlot,
   stepProgress,
+  maxWidthClass = 'max-w-[1120px]',
   children,
 }: PatientLayoutProps) {
   const { user, resolvedTheme } = useAuth();
@@ -49,11 +51,11 @@ export function PatientLayout({
   };
 
   return (
-    <div className="min-h-dvh flex flex-col bg-bg text-text">
-      {/* Sticky Top App Bar */}
-      <header className="sticky top-0 z-40 bg-bg/90 backdrop-blur-md border-b border-border-subtle/70 pt-safe">
-        <div className="max-w-[560px] mx-auto h-16 px-4 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+    <div className="min-h-dvh flex flex-col bg-bg text-text overflow-x-clip">
+      {/* Top App Bar (Mobile header + Desktop top navigation bar from 768px up) */}
+      <header className="sticky top-0 z-40 bg-bg/95 backdrop-blur-md border-b border-border-subtle/70 pt-safe">
+        <div className={`${maxWidthClass} mx-auto h-16 px-4 md:px-6 lg:px-8 flex items-center justify-between gap-4`}>
+          <div className="flex items-center gap-2.5 min-w-0">
             {showBack ? (
               <button
                 type="button"
@@ -64,18 +66,26 @@ export function PatientLayout({
                 <Icon name="arrow_back" className="text-[22px]" />
               </button>
             ) : (
-              <div className="w-9 h-9 rounded-xl bg-accent-bg text-primary flex items-center justify-center shrink-0">
+              <Link
+                to="/home"
+                className="w-9 h-9 rounded-xl bg-accent-bg text-primary flex items-center justify-center shrink-0"
+              >
                 <Icon
-                  name={resolvedTheme === 'maternity' ? 'favorite' : 'local_hospital'}
+                  name={resolvedTheme === 'maternity' ? 'favorite' : 'eco'}
                   filled
                   className="text-[20px]"
                 />
-              </div>
+              </Link>
             )}
-            <h1 className="text-[18px] font-semibold text-text tracking-tight truncate">{title}</h1>
+            <h1 className="text-[18px] font-semibold text-text tracking-tight truncate md:hidden">
+              {title}
+            </h1>
+            <span className="hidden md:inline text-[18px] font-bold text-text tracking-tight">
+              QueueCare
+            </span>
           </div>
 
-          {/* Desktop horizontal nav when tabs are visible */}
+          {/* Desktop / Tablet Top Navigation Bar (>= 768px) */}
           {!hideTabs && (
             <nav aria-label="Primary" className="hidden md:flex items-center gap-1">
               {TABS.map(tab => {
@@ -84,13 +94,21 @@ export function PatientLayout({
                   <Link
                     key={tab.path}
                     to={tab.path}
-                    className={`px-3 py-2 rounded-xl text-[14px] font-semibold transition-colors ${
+                    aria-current={active ? 'page' : undefined}
+                    className={`relative px-4 py-2 min-h-[44px] inline-flex items-center gap-2 rounded-xl text-[14px] font-semibold transition-colors ${
                       active
                         ? 'bg-accent-bg text-accent-text'
                         : 'text-text-muted hover:text-text hover:bg-surface-alt'
                     }`}
                   >
-                    {tab.label}
+                    <Icon name={tab.icon} filled={active} className="text-[19px]" />
+                    <span>{tab.label}</span>
+                    {tab.path === '/alerts' && unreadAlertsCount > 0 && (
+                      <span
+                        aria-label={`${unreadAlertsCount} unread alerts`}
+                        className="w-2 h-2 rounded-full bg-danger-text"
+                      />
+                    )}
                   </Link>
                 );
               })}
@@ -113,7 +131,7 @@ export function PatientLayout({
               <Link
                 to="/profile"
                 aria-label="Profile and preferences"
-                className="w-9 h-9 rounded-full bg-accent-bg text-accent-text text-[13px] font-bold flex items-center justify-center border border-primary/20"
+                className="w-10 h-10 rounded-full bg-accent-bg text-accent-text text-[13px] font-bold flex items-center justify-center border border-primary/20 hover:opacity-90"
               >
                 {initials}
               </Link>
@@ -130,12 +148,18 @@ export function PatientLayout({
         )}
       </header>
 
-      {/* Main Content */}
-      <main className={`flex-1 w-full max-w-[560px] mx-auto px-4 pt-5 ${hideTabs ? 'pb-28' : 'pb-24 md:pb-10'}`}>
+      {/* Main Content with bottom padding >= nav height + safe area so nothing is ever cut off */}
+      <main
+        className={`flex-1 w-full ${maxWidthClass} mx-auto px-4 md:px-6 lg:px-8 pt-6 ${
+          hideTabs
+            ? 'pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-12'
+            : 'pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-12'
+        }`}
+      >
         {children}
       </main>
 
-      {/* Mobile Bottom Tab Bar */}
+      {/* Mobile Bottom Tab Bar (< 768px only) */}
       {!hideTabs && (
         <nav
           aria-label="Patient navigation"

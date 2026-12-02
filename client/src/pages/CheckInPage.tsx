@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { appointmentsApi } from '../api/endpoints';
+import { CheckInIllustration } from '../assets/illustrations';
 import { PatientLayout } from '../components/PatientLayout';
 import { AlertBanner, BtnPrimary, Icon, SkeletonBlock } from '../components/ui';
 import { RunningLateSheet } from '../components/VisitSheets';
@@ -64,28 +65,16 @@ export function CheckInPage() {
   };
 
   return (
-    <PatientLayout title="Check In" showBack hideTabs>
+    <PatientLayout title="Check In" showBack hideTabs maxWidthClass="max-w-[600px]">
       {loading ? (
         <SkeletonBlock className="h-64 rounded-2xl" />
       ) : !appointment ? (
         <AlertBanner tone="danger" message={error ?? 'Appointment not found.'} />
       ) : (
-        <div className="flex flex-col items-center gap-5 pt-2">
-          {/* Calm Clinic Doorway Illustration (<= 96px) */}
-          <svg className="w-24 h-24" viewBox="0 0 96 96" fill="none" aria-hidden="true">
-            <circle cx="48" cy="48" r="42" fill="var(--qc-accent-bg)" />
-            <path
-              d="M28 76V46C28 35 37 26 48 26C59 26 68 35 68 46V76"
-              fill="var(--qc-surface)"
-              stroke="var(--qc-primary)"
-              strokeWidth="2.5"
-            />
-            <rect x="38" y="42" width="20" height="34" rx="3" fill="var(--qc-accent-bg)" />
-            <rect x="46" y="48" width="4" height="10" rx="1" fill="var(--qc-primary)" />
-            <rect x="43" y="51" width="10" height="4" rx="1" fill="var(--qc-primary)" />
-          </svg>
+        <div className="flex flex-col items-center gap-5 pt-2 pb-24 md:pb-8">
+          <CheckInIllustration className="w-24 h-24 md:w-28 md:h-28" />
 
-          <div className="text-center max-w-[320px]">
+          <div className="text-center max-w-[360px]">
             <h2 className="text-[24px] font-bold text-text leading-tight">Ready to check in?</h2>
             <p className="text-[15px] text-text-muted mt-1.5">
               Let reception know you are here so your doctor can prepare your room.
@@ -132,11 +121,36 @@ export function CheckInPage() {
             <Icon name="pin_drop" className="text-[17px] shrink-0" />
             <span>Only tap when you&apos;ve arrived or are just stepping inside.</span>
           </div>
+
+          {/* Inline desktop actions */}
+          <div className="hidden md:flex flex-col items-center gap-3 pt-2 w-full">
+            <BtnPrimary
+              loading={submitting}
+              loadingText="Assigning your token..."
+              disabled={!navigator.onLine}
+              onClick={() => void handleCheckIn()}
+            >
+              <span>Check in now</span>
+              <Icon name="arrow_forward" className="text-[20px]" />
+            </BtnPrimary>
+            {appointment.status === 'booked' &&
+              !appointment.lateNoticeMinutes &&
+              Date.parse(appointment.startAt) > Date.now() && (
+                <button
+                  type="button"
+                  onClick={() => setLateOpen(true)}
+                  className="text-[14px] font-semibold text-primary hover:underline inline-flex items-center gap-1 min-h-[36px] cursor-pointer"
+                >
+                  <span>Running 10 min late?</span>
+                  <Icon name="arrow_forward" className="text-[16px]" />
+                </button>
+              )}
+          </div>
         </div>
       )}
 
       {appointment && (
-        <div className="fixed bottom-0 inset-x-0 z-40 bg-bg/95 backdrop-blur-md border-t border-border-subtle px-4 py-3 pb-safe">
+        <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-bg/95 backdrop-blur-md border-t border-border-subtle px-4 py-3 pb-safe">
           <div className="max-w-[560px] mx-auto flex flex-col items-center gap-2">
             {appointment.status === 'booked' &&
               !appointment.lateNoticeMinutes &&

@@ -122,3 +122,42 @@ export function ordinalPosition(pos: number): string {
       return `${pos}th`;
   }
 }
+
+export function formatWaitLabel(
+  estimate: { estimatedMinutes: number; label: string } | null | undefined,
+  fallback = 'Calculating...'
+): string {
+  if (!estimate) return fallback;
+  if (estimate.estimatedMinutes <= 0 || estimate.label.trim().toLowerCase() === 'now') {
+    return 'Any moment now';
+  }
+  return estimate.label;
+}
+
+export function formatIndianPhoneInput(raw: string): string {
+  let digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('91') && digits.length > 10) {
+    digits = digits.slice(2);
+  }
+  digits = digits.slice(0, 10);
+  if (digits.length <= 5) return digits;
+  return `${digits.slice(0, 5)} ${digits.slice(5)}`;
+}
+
+export function extractIndianPhoneDigits(raw: string): string {
+  let digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('91') && digits.length > 10) digits = digits.slice(2);
+  return digits.slice(0, 10);
+}
+
+export function toIndiaE164(raw: string): string | undefined {
+  const digits = extractIndianPhoneDigits(raw);
+  if (digits.length !== 10) return undefined;
+  return `+91${digits}`;
+}
+
+export function fromE164ToIndianDisplay(e164?: string): string {
+  if (!e164) return '';
+  return formatIndianPhoneInput(e164);
+}
+

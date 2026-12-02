@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { appointmentsApi, queueApi } from '../api/endpoints';
+import { QuietQueueIllustration } from '../assets/illustrations';
 import {
   AddWalkInSheet,
   CancelEntryOrAppointmentSheet,
@@ -17,6 +18,13 @@ import { useSocket } from '../context/SocketContext';
 import type { Appointment, StaffDoctorQueueSnapshot, StaffQueueEntry } from '../types/api';
 import { ApiClientError, friendlyErrorMessage } from '../utils/errors';
 import { clinicLocalToday, formatSlotTime } from '../utils/time';
+
+function formatReceptionWait(est: StaffQueueEntry['estimate']): string {
+  if (!est) return 'Waiting';
+  const trimmed = est.label.trim().toLowerCase();
+  if (est.estimatedMinutes <= 0 || trimmed === 'now') return 'Next up';
+  return `Est. ${est.label}`;
+}
 
 export function ReceptionDashboardPage() {
   const navigate = useNavigate();

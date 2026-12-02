@@ -1,0 +1,10 @@
+export { WelcomeIllustration } from './WelcomeIllustration';
+export { HomeHeroIllustration } from './HomeHeroIllustration';
+export { EmptyAppointmentsIllustration } from './EmptyAppointmentsIllustration';
+export { EmptyAlertsIllustration } from './EmptyAlertsIllustration';
+export { CheckInIllustration } from './CheckInIllustration';
+export { CalledIllustration } from './CalledIllustration';
+export { CalmWaitingIllustration } from './CalmWaitingIllustration';
+export { ThankYouIllustration } from './ThankYouIllustration';
+export { MaternityCradleIllustration } from './MaternityIllustrations';
+export { QuietQueueIllustration } from './QuietQueueIllustration';

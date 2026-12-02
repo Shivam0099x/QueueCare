@@ -103,7 +103,7 @@ export function ReschedulePage() {
   };
 
   return (
-    <PatientLayout title="Pick a new time" showBack hideTabs>
+    <PatientLayout title="Pick a new time" showBack hideTabs maxWidthClass="max-w-[840px]">
       {loading ? (
         <div className="flex flex-col gap-4">
           <SkeletonBlock className="h-24 rounded-2xl" />
@@ -112,7 +112,7 @@ export function ReschedulePage() {
       ) : !appointment ? (
         <AlertBanner tone="danger" message={error ?? 'Appointment not found.'} />
       ) : (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-5 pb-20 md:pb-8">
           {/* Current appointment safety banner */}
           <div className="rounded-xl bg-accent-bg border border-primary/15 p-3.5 flex items-start gap-2.5 text-accent-text">
             <Icon name="verified_user" filled className="text-[20px] text-primary shrink-0 mt-0.5" />
@@ -132,7 +132,12 @@ export function ReschedulePage() {
 
           {doctor && (
             <div className="flex items-center gap-3">
-              <DoctorAvatar name={doctor.name} photoUrl={doctor.photoUrl} size="md" />
+              <DoctorAvatar
+                id={doctor.id}
+                name={doctor.name}
+                photoUrl={doctor.photoUrl}
+                size="md"
+              />
               <div className="min-w-0">
                 <h2 className="text-[17px] font-bold text-text truncate">{doctor.name}</h2>
                 <p className="text-[13px] text-text-muted truncate">
@@ -145,7 +150,7 @@ export function ReschedulePage() {
           {error && <AlertBanner tone="warn" message={error} />}
 
           {/* Date chips */}
-          <div className="-mx-4 px-4 flex gap-2 overflow-x-auto no-scrollbar pb-1">
+          <div className="-mx-4 px-4 md:mx-0 md:px-0 flex md:flex-wrap gap-2 overflow-x-auto md:overflow-visible no-scrollbar pb-1">
             {dates.map(d => {
               const count = slotsByDate[d]?.length ?? 0;
               const active = selectedDate === d;
@@ -175,7 +180,7 @@ export function ReschedulePage() {
 
           {/* Slots */}
           {daySlots.length === 0 ? (
-            <div className="bg-surface rounded-2xl border border-border-subtle p-6 text-center flex flex-col gap-3">
+            <div className="bg-surface rounded-2xl border border-border-subtle p-6 text-center flex flex-col items-center gap-3">
               <p className="text-[15px] text-text-muted">No open slots on this date.</p>
               <BtnSecondary onClick={() => navigate(`/appointments/${appointment.id}`)}>
                 Keep current time
@@ -189,7 +194,7 @@ export function ReschedulePage() {
                 return (
                   <div key={period} className="flex flex-col gap-2">
                     <h3 className="text-[14px] font-semibold capitalize text-text-muted">{period}</h3>
-                    <div className="grid grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
                       {list.map(s => {
                         const active = selectedSlot?.id === s.id;
                         return (
@@ -217,11 +222,27 @@ export function ReschedulePage() {
               })}
             </section>
           )}
+
+          {/* Inline desktop CTA */}
+          <div className="hidden md:flex justify-end pt-2">
+            <BtnPrimary
+              loading={submitting}
+              loadingText="Moving your booking..."
+              disabled={!selectedSlot || !navigator.onLine}
+              onClick={() => void handleConfirm()}
+            >
+              <span>
+                {selectedSlot
+                  ? `Confirm new time · ${formatSlotTime(selectedSlot.startAt, timezone)}`
+                  : 'Select a new time'}
+              </span>
+            </BtnPrimary>
+          </div>
         </div>
       )}
 
       {appointment && (
-        <div className="fixed bottom-0 inset-x-0 z-40 bg-bg/95 backdrop-blur-md border-t border-border-subtle px-4 py-3 pb-safe">
+        <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-bg/95 backdrop-blur-md border-t border-border-subtle px-4 py-3 pb-safe">
           <div className="max-w-[560px] mx-auto flex flex-col gap-2">
             <BtnPrimary
               loading={submitting}

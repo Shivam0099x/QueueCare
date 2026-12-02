@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DateTime } from 'luxon';
 import { appointmentsApi, queueApi } from '../api/endpoints';
+import { QuietQueueIllustration } from '../assets/illustrations';
 import {
   EntryActionMenuSheet,
   NoShowSheet,
@@ -15,7 +16,7 @@ import { useCatalog } from '../context/CatalogContext';
 import { useSocket } from '../context/SocketContext';
 import type { Appointment, StaffDoctorQueueSnapshot, StaffQueueEntry } from '../types/api';
 import { ApiClientError, friendlyErrorMessage } from '../utils/errors';
-import { clinicLocalToday, formatSlotTime } from '../utils/time';
+import { clinicLocalToday, formatSlotTime, formatWaitLabel } from '../utils/time';
 
 export function DoctorDashboardPage() {
   const navigate = useNavigate();

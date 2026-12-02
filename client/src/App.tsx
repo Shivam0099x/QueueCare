@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { SkeletonBlock } from './components/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CatalogProvider } from './context/CatalogContext';
 import { SocketProvider } from './context/SocketContext';
@@ -24,26 +25,44 @@ import { TipsPage } from './pages/TipsPage';
 
 function LoadingSplash() {
   return (
-    <div className="min-h-dvh bg-bg flex flex-col items-center justify-center gap-3 text-text-muted">
-      <div className="w-10 h-10 rounded-full border-3 border-accent-bg border-t-primary animate-spin" />
-      <p className="text-[14px] font-medium">Loading QueueCare...</p>
+    <div className="min-h-dvh bg-bg flex flex-col">
+      <div className="h-16 border-b border-border-subtle px-4 md:px-8 flex items-center justify-between max-w-[1120px] w-full mx-auto">
+        <SkeletonBlock className="h-7 w-32 rounded-lg" />
+        <SkeletonBlock className="h-9 w-9 rounded-full" />
+      </div>
+      <div className="max-w-[1120px] w-full mx-auto px-4 md:px-8 pt-6 flex flex-col gap-5">
+        <SkeletonBlock className="h-10 w-64 rounded-xl" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <SkeletonBlock className="h-52 rounded-2xl lg:col-span-7" />
+          <SkeletonBlock className="h-52 rounded-2xl lg:col-span-5" />
+        </div>
+      </div>
     </div>
   );
 }
 
 function RequirePatient({ children }: { children: ReactNode }) {
-  const { user, initializing } = useAuth();
-  if (initializing) return <LoadingSplash />;
-  if (!user) return <Navigate to="/login" replace />;
+  const { user, authStatus } = useAuth();
+  const location = useLocation();
+  if (authStatus === 'loading') return <LoadingSplash />;
+  if (authStatus === 'unauthenticated' || !user) {
+    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
+  }
+  if (user.role === 'receptionist') return <Navigate to="/reception" replace />;
+  if (user.role === 'doctor') return <Navigate to="/doctor" replace />;
   if (user.role !== 'patient') return <Navigate to="/staff-status" replace />;
   return <>{children}</>;
 }
 
 function RequireReception({ children }: { children: ReactNode }) {
-  const { user, initializing } = useAuth();
-  if (initializing) return <LoadingSplash />;
-  if (!user) return <Navigate to="/login" replace />;
+  const { user, authStatus } = useAuth();
+  const location = useLocation();
+  if (authStatus === 'loading') return <LoadingSplash />;
+  if (authStatus === 'unauthenticated' || !user) {
+    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
+  }
   if (user.role === 'patient') return <Navigate to="/home" replace />;
+  if (user.role === 'doctor') return <Navigate to="/doctor" replace />;
   if (user.role !== 'receptionist' && user.role !== 'clinic_admin') {
     return <Navigate to="/staff-status" replace />;
   }
@@ -51,18 +70,25 @@ function RequireReception({ children }: { children: ReactNode }) {
 }
 
 function RequireDoctor({ children }: { children: ReactNode }) {
-  const { user, initializing } = useAuth();
-  if (initializing) return <LoadingSplash />;
-  if (!user) return <Navigate to="/login" replace />;
+  const { user, authStatus } = useAuth();
+  const location = useLocation();
+  if (authStatus === 'loading') return <LoadingSplash />;
+  if (authStatus === 'unauthenticated' || !user) {
+    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
+  }
   if (user.role === 'patient') return <Navigate to="/home" replace />;
+  if (user.role === 'receptionist') return <Navigate to="/reception" replace />;
   if (user.role !== 'doctor') return <Navigate to="/staff-status" replace />;
   return <>{children}</>;
 }
 
 function RequireStaff({ children }: { children: ReactNode }) {
-  const { user, initializing } = useAuth();
-  if (initializing) return <LoadingSplash />;
-  if (!user) return <Navigate to="/login" replace />;
+  const { user, authStatus } = useAuth();
+  const location = useLocation();
+  if (authStatus === 'loading') return <LoadingSplash />;
+  if (authStatus === 'unauthenticated' || !user) {
+    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
+  }
   if (user.role === 'patient') return <Navigate to="/home" replace />;
   if (user.role === 'receptionist') return <Navigate to="/reception" replace />;
   if (user.role === 'doctor') return <Navigate to="/doctor" replace />;
@@ -70,9 +96,9 @@ function RequireStaff({ children }: { children: ReactNode }) {
 }
 
 function PublicOnly({ children }: { children: ReactNode }) {
-  const { user, initializing } = useAuth();
-  if (initializing) return <LoadingSplash />;
-  if (user) {
+  const { user, authStatus } = useAuth();
+  if (authStatus === 'loading') return <LoadingSplash />;
+  if (authStatus === 'authenticated' && user) {
     const dest =
       user.role === 'patient'
         ? '/home'

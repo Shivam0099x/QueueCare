@@ -1,13 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { refreshAccessToken, setAccessToken, setOnSessionExpired } from '../api/client';
+import {
+  broadcastLogout,
+  broadcastToken,
+  refreshAccessToken,
+  setAccessToken,
+  setOnRemoteLogout,
+  setOnSessionExpired,
+  setOnTokenRefreshed,
+} from '../api/client';
 import { authApi } from '../api/endpoints';
 import type { ResolvedThemeKey, UserProfile } from '../types/api';
+
+export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
 interface AuthContextValue {
   user: UserProfile | null;
   accessToken: string | null;
+  authStatus: AuthStatus;
   initializing: boolean;
   resolvedTheme: ResolvedThemeKey;
+  sessionExpiredMessage: string | null;
+  clearSessionExpiredMessage: () => void;
   setResolvedTheme: (theme: ResolvedThemeKey) => void;
   loginWithTokens: (user: UserProfile, accessToken: string) => Promise<UserProfile>;
   refreshProfile: () => Promise<UserProfile | null>;
@@ -17,32 +30,50 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+// Module-level restore promise prevents React StrictMode double-effects from issuing two refresh rotations.
+let initialRestorePromise: Promise<{ user: UserProfile; token: string } | null> | null = null;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [token, setToken] = useState<string | null>(null);
-  const [initializing, setInitializing] = useState(true);
+  const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
   const [resolvedTheme, setResolvedThemeState] = useState<ResolvedThemeKey>('soft');
+  const [sessionExpiredMessage, setSessionExpiredMessage] = useState<string | null>(null);
 
   const applyTheme = useCallback((theme: ResolvedThemeKey) => {
     setResolvedThemeState(theme);
     document.documentElement.setAttribute('data-theme', theme);
   }, []);
 
-  const clearSession = useCallback(() => {
-    setAccessToken(null);
-    setToken(null);
-    setUser(null);
-    applyTheme('soft');
-  }, [applyTheme]);
+  const clearSession = useCallback(
+    (showExpiredBanner = false) => {
+      setAccessToken(null);
+      setToken(null);
+      setUser(null);
+      setAuthStatus('unauthenticated');
+      applyTheme('soft');
+      if (showExpiredBanner) {
+        setSessionExpiredMessage('Your session ended. Please sign in again.');
+      }
+    },
+    [applyTheme]
+  );
 
   useEffect(() => {
-    setOnSessionExpired(clearSession);
-    return () => setOnSessionExpired(null);
+    setOnSessionExpired(() => clearSession(true));
+    setOnTokenRefreshed(newToken => setToken(newToken));
+    setOnRemoteLogout(() => clearSession(false));
+    return () => {
+      setOnSessionExpired(null);
+      setOnTokenRefreshed(null);
+      setOnRemoteLogout(null);
+    };
   }, [clearSession]);
 
   const hydrateUser = useCallback(async () => {
     const res = await authApi.me();
     setUser(res.user);
+    setAuthStatus('authenticated');
     if (res.user.role !== 'patient') {
       applyTheme('staff');
     } else if (res.user.themePreference && res.user.themePreference !== 'auto') {
@@ -52,30 +83,56 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applyTheme]);
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
+    let active = true;
+
+    if (!initialRestorePromise) {
+      initialRestorePromise = (async () => {
         const refreshed = await refreshAccessToken();
-        if (!cancelled && refreshed) {
-          setToken(refreshed);
-          await hydrateUser();
+        if (!refreshed) return null;
+        try {
+          const meRes = await authApi.me();
+          return { user: meRes.user, token: refreshed };
+        } catch {
+          return null;
         }
-      } catch {
-        if (!cancelled) clearSession();
-      } finally {
-        if (!cancelled) setInitializing(false);
-      }
-    })();
+      })();
+    }
+
+    initialRestorePromise
+      .then(restored => {
+        if (!active) return;
+        if (restored) {
+          setAccessToken(restored.token);
+          setToken(restored.token);
+          setUser(restored.user);
+          setAuthStatus('authenticated');
+          if (restored.user.role !== 'patient') {
+            applyTheme('staff');
+          } else if (restored.user.themePreference && restored.user.themePreference !== 'auto') {
+            applyTheme(restored.user.themePreference);
+          }
+        } else {
+          clearSession(false);
+        }
+      })
+      .catch(() => {
+        if (active) clearSession(false);
+      });
+
     return () => {
-      cancelled = true;
+      active = false;
     };
-  }, [clearSession, hydrateUser]);
+  }, [applyTheme, clearSession]);
 
   const loginWithTokens = useCallback(
     async (basicUser: UserProfile, accessToken: string) => {
+      initialRestorePromise = null;
+      setSessionExpiredMessage(null);
       setAccessToken(accessToken);
       setToken(accessToken);
+      broadcastToken(accessToken);
       setUser(basicUser);
+      setAuthStatus('authenticated');
       try {
         return await hydrateUser();
       } catch {
@@ -108,12 +165,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    initialRestorePromise = null;
+    setSessionExpiredMessage(null);
     try {
       await authApi.logout();
     } catch {
-      // ignore logout transport error; always clear local state
+      // ignore transport errors; always clear local state
     } finally {
-      clearSession();
+      broadcastLogout();
+      clearSession(false);
     }
   }, [clearSession]);
 
@@ -122,8 +182,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         accessToken: token,
-        initializing,
+        authStatus,
+        initializing: authStatus === 'loading',
         resolvedTheme,
+        sessionExpiredMessage,
+        clearSessionExpiredMessage: () => setSessionExpiredMessage(null),
         setResolvedTheme: applyTheme,
         loginWithTokens,
         refreshProfile,

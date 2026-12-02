@@ -1,5 +1,6 @@
-import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import type { AppointmentStatus, QueueEntryStatus } from '../types/api';
+import { formatIndianPhoneInput } from '../utils/time';
 
 export function Icon({
   name,
@@ -25,18 +26,23 @@ export function BtnPrimary({
   loadingText,
   children,
   className = '',
+  fullWidthOnDesktop = false,
   disabled,
   type = 'button',
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   loading?: boolean;
   loadingText?: string;
+  fullWidthOnDesktop?: boolean;
 }) {
+  const widthCls = fullWidthOnDesktop
+    ? 'w-full'
+    : 'w-full md:w-auto md:min-w-[180px] md:max-w-[360px]';
   return (
     <button
       type={type}
       disabled={disabled || loading}
-      className={`w-full min-h-[48px] h-12 px-5 rounded-xl bg-primary hover:bg-primary-hover text-on-primary font-semibold text-[16px] flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all disabled:opacity-50 disabled:pointer-events-none cursor-pointer ${className}`}
+      className={`${widthCls} min-h-[48px] h-12 px-6 rounded-xl bg-primary hover:bg-primary-hover text-on-primary font-semibold text-[16px] flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all disabled:opacity-50 disabled:pointer-events-none cursor-pointer ${className}`}
       {...rest}
     >
       {loading ? (
@@ -54,13 +60,17 @@ export function BtnPrimary({
 export function BtnSecondary({
   children,
   className = '',
+  fullWidthOnDesktop = false,
   type = 'button',
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement>) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { fullWidthOnDesktop?: boolean }) {
+  const widthCls = fullWidthOnDesktop
+    ? 'w-full'
+    : 'w-full md:w-auto md:min-w-[160px] md:max-w-[360px]';
   return (
     <button
       type={type}
-      className={`w-full min-h-[48px] h-12 px-5 rounded-xl bg-surface border border-border-subtle hover:bg-surface-alt text-text font-semibold text-[15px] flex items-center justify-center gap-2 active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer ${className}`}
+      className={`${widthCls} min-h-[48px] h-12 px-5 rounded-xl bg-surface border border-border-subtle hover:bg-surface-alt text-text font-semibold text-[15px] flex items-center justify-center gap-2 active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer ${className}`}
       {...rest}
     >
       {children}
@@ -73,18 +83,23 @@ export function BtnDanger({
   loadingText,
   children,
   className = '',
+  fullWidthOnDesktop = false,
   disabled,
   type = 'button',
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   loading?: boolean;
   loadingText?: string;
+  fullWidthOnDesktop?: boolean;
 }) {
+  const widthCls = fullWidthOnDesktop
+    ? 'w-full'
+    : 'w-full md:w-auto md:min-w-[180px] md:max-w-[360px]';
   return (
     <button
       type={type}
       disabled={disabled || loading}
-      className={`w-full min-h-[48px] h-12 px-5 rounded-xl bg-danger-text hover:opacity-95 text-white font-semibold text-[16px] flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer ${className}`}
+      className={`${widthCls} min-h-[48px] h-12 px-6 rounded-xl bg-danger-text hover:opacity-95 text-white font-semibold text-[16px] flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer ${className}`}
       {...rest}
     >
       {loading ? (
@@ -96,6 +111,51 @@ export function BtnDanger({
         children
       )}
     </button>
+  );
+}
+
+export function MobilePhoneInput({
+  id,
+  label = 'Mobile number',
+  value,
+  onChange,
+  error,
+  required = false,
+  helperText,
+}: {
+  id: string;
+  label?: string;
+  value: string;
+  onChange: (formatted: string) => void;
+  error?: boolean;
+  required?: boolean;
+  helperText?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-[14px] font-semibold text-text">
+        {label} {required && <span className="text-danger-text">*</span>}
+      </label>
+      <div
+        className={`h-12 bg-surface rounded-xl px-4 flex items-center gap-3 border ${
+          error ? 'border-danger-text' : 'border-border-strong'
+        } focus-within:border-primary`}
+      >
+        <span className="text-[15px] font-semibold text-text tabular-nums shrink-0">+91</span>
+        <div className="w-px h-5 bg-border-subtle shrink-0" />
+        <input
+          id={id}
+          type="tel"
+          inputMode="numeric"
+          autoComplete="tel-national"
+          placeholder="98765 43210"
+          value={value}
+          onChange={e => onChange(formatIndianPhoneInput(e.target.value))}
+          className="w-full bg-transparent text-[16px] text-text tabular-nums placeholder:text-text-muted/70 focus:outline-none"
+        />
+      </div>
+      {helperText && <p className="text-[12px] text-text-muted">{helperText}</p>}
+    </div>
   );
 }
 
@@ -187,7 +247,32 @@ export function AlertBanner({
   );
 }
 
-export function DoctorAvatar({ name, photoUrl, size = 'md' }: { name: string; photoUrl?: string; size?: 'sm' | 'md' | 'lg' }) {
+const AVATAR_TINTS = [
+  'bg-accent-bg text-accent-text',
+  'bg-info-bg text-info-text',
+  'bg-success-bg text-success-text',
+  'bg-warn-bg text-warn-text',
+] as const;
+
+function tintForSeed(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return AVATAR_TINTS[hash % AVATAR_TINTS.length]!;
+}
+
+export function DoctorAvatar({
+  id,
+  name,
+  photoUrl,
+  size = 'md',
+}: {
+  id?: string;
+  name: string;
+  photoUrl?: string;
+  size?: 'sm' | 'md' | 'lg';
+}) {
   const initials = name
     .replace(/^Dr\.?\s+/i, '')
     .split(/\s+/)
@@ -215,9 +300,29 @@ export function DoctorAvatar({ name, photoUrl, size = 'md' }: { name: string; ph
   return (
     <div
       aria-hidden="true"
-      className={`${sizeClass} rounded-full bg-accent-bg text-accent-text font-bold flex items-center justify-center shrink-0`}
+      className={`${sizeClass} rounded-full ${tintForSeed(id ?? name)} font-bold flex items-center justify-center shrink-0`}
     >
       {initials || 'DR'}
+    </div>
+  );
+}
+
+export function ClinicHeaderBand({ name, subtitle }: { name: string; subtitle?: string }) {
+  return (
+    <div className="relative overflow-hidden rounded-2xl bg-accent-bg border border-border-subtle px-5 py-4">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 120 80"
+        className="absolute right-0 top-0 h-full w-32 text-primary opacity-10 pointer-events-none"
+        fill="none"
+      >
+        <circle cx="96" cy="18" r="28" fill="currentColor" />
+        <circle cx="64" cy="64" r="18" fill="currentColor" />
+      </svg>
+      <div className="relative z-10">
+        <h2 className="text-[18px] font-bold text-accent-text leading-snug">{name}</h2>
+        {subtitle && <p className="text-[13px] text-text-muted mt-0.5">{subtitle}</p>}
+      </div>
     </div>
   );
 }
@@ -226,36 +331,82 @@ export function ActionSheet({
   open,
   onClose,
   title,
+  variant = 'sheet',
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
+  variant?: 'sheet' | 'drawer';
   children: ReactNode;
 }) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
     if (!open) return;
+    openerRef.current = document.activeElement as HTMLElement | null;
+
+    const panel = panelRef.current;
+    const focusables = panel
+      ? Array.from(
+          panel.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        )
+      : [];
+    focusables[0]?.focus();
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && focusables.length > 0) {
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      openerRef.current?.focus?.();
+    };
   }, [open, onClose]);
 
   if (!open) return null;
+
+  const isDrawer = variant === 'drawer';
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-end md:items-center justify-center"
+      className={`fixed inset-0 z-50 flex ${
+        isDrawer ? 'items-end md:items-stretch md:justify-end' : 'items-end md:items-center justify-center'
+      }`}
     >
       <div
         className="fixed inset-0 bg-black/45 backdrop-blur-[2px] transition-opacity"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full max-w-[460px] bg-surface rounded-t-[24px] md:rounded-2xl shadow-2xl border-t md:border border-border-subtle px-5 pt-3 pb-7 pb-safe max-h-[90dvh] overflow-y-auto">
+      <div
+        ref={panelRef}
+        className={
+          isDrawer
+            ? 'relative z-10 w-full md:w-[400px] md:h-full bg-surface rounded-t-[24px] md:rounded-none md:rounded-l-2xl shadow-2xl border-t md:border-t-0 md:border-l border-border-subtle px-5 pt-3 pb-7 pb-safe max-h-[90dvh] md:max-h-none overflow-y-auto'
+            : 'relative z-10 w-full max-w-[440px] bg-surface rounded-t-[24px] md:rounded-2xl shadow-2xl border-t md:border border-border-subtle px-5 pt-3 pb-7 pb-safe max-h-[90dvh] overflow-y-auto'
+        }
+      >
         <div className="w-12 h-1.5 bg-border-subtle rounded-full mx-auto mb-3 md:hidden" />
         <div className="flex items-start justify-between gap-3 pb-3">
           <h2 className="text-[20px] font-bold text-text leading-tight">{title}</h2>
@@ -276,29 +427,4 @@ export function ActionSheet({
 
 export function SkeletonBlock({ className = 'h-20 w-full rounded-2xl' }: { className?: string }) {
   return <div className={`animate-pulse bg-surface-alt ${className}`} />;
-}
-
-export function EmptyCalmIllustration() {
-  return (
-    <svg
-      className="w-24 h-24 mx-auto"
-      viewBox="0 0 96 96"
-      fill="none"
-      aria-hidden="true"
-    >
-      <circle cx="48" cy="48" r="42" fill="var(--qc-accent-bg)" />
-      <path
-        d="M30 60C30 42 46 28 66 26C66 44 54 62 36 62C34 62 32 61.4 30 60Z"
-        fill="var(--qc-primary)"
-        fillOpacity="0.88"
-      />
-      <path
-        d="M32 59C42 49 52 39 63 29"
-        stroke="var(--qc-bg)"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
-      <circle cx="66" cy="64" r="6" fill="var(--qc-surface)" stroke="var(--qc-primary)" strokeWidth="2" />
-    </svg>
-  );
 }
