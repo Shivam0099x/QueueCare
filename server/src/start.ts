@@ -5,6 +5,9 @@ import { connectDatabase, disconnectDatabase, pingDatabase } from './config/db.j
 import { RedisConnection } from './config/redis.js';
 import { createLogger } from './utils/logger.js';
 import { createApp } from './app.js';
+import { createSocketServer } from './sockets/server.js';
+import { startOutboxDispatcher } from './services/outbox.js';
+import { DurableScheduler } from './jobs/scheduler.js';
 
 const config = parseEnv(process.env);
 const logger = createLogger(config);
@@ -15,12 +18,19 @@ async function main(): Promise<void> {
   await redis.connect(logger);
   const app = createApp(config, { mongo: pingDatabase, redis: () => redis.state(), schedulerMode: () => redis.mode }, logger);
   const server = createServer(app);
+  const io = createSocketServer(server, config);
+  const stopOutbox = startOutboxDispatcher(io, config, logger);
+  const jobs = new DurableScheduler(redis.mode, config, logger);
+  await jobs.start();
   server.listen(config.PORT, () => logger.info({ port: config.PORT, schedulerMode: redis.mode }, 'QueueCare API listening'));
   let stopping = false;
   async function shutdown(signal: string): Promise<void> {
     if (stopping) return;
     stopping = true;
     logger.info({ signal }, 'Shutting down');
+    stopOutbox();
+    await jobs.stop();
+    await new Promise<void>(resolve => io.close(() => resolve()));
     const closeServer = new Promise<void>(resolve => server.close(() => resolve()));
     const timeout = setTimeout(() => server.closeAllConnections(), 5000);
     await closeServer;

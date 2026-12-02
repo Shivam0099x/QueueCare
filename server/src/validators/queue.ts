@@ -1,0 +1,15 @@
+import { z } from 'zod';
+export const idParam = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i) }).strict();
+export const doctorParam = z.object({ doctorId: z.string().regex(/^[a-f\d]{24}$/i) }).strict();
+export const clinicParam = z.object({ clinicId: z.string().regex(/^[a-f\d]{24}$/i) }).strict();
+export const queueDateQuery = z.object({ date: z.iso.date().optional() }).strict();
+export const patientQueueQuery = z.object({ appointmentId: z.string().regex(/^[a-f\d]{24}$/i) }).strict();
+export const receptionQueueQuery = z.object({ date: z.iso.date().optional(), doctorId: z.string().regex(/^[a-f\d]{24}$/i).optional() }).strict();
+export const walkInBody = z.object({ doctorId: z.string().regex(/^[a-f\d]{24}$/i), name: z.string().trim().min(1).max(100), phone: z.string().regex(/^\+[1-9]\d{7,14}$/).optional(), patientId: z.string().regex(/^[a-f\d]{24}$/i).optional(), priority: z.boolean().optional() }).strict();
+export const callBody = z.object({ expectedVersion: z.number().int().nonnegative() }).strict();
+export const reason = z.string().trim().min(1).max(250);
+export const priorityBody = z.object({ priority: z.boolean(), reason }).strict();
+export const skipBody = z.object({ minutes: z.number().int().min(1).max(60), reason }).strict();
+export const reorderBody = z.object({ position: z.number().int().positive(), expectedVersion: z.number().int().nonnegative(), reason }).strict();
+export const reasonBody = z.object({ reason }).strict();
+export const doctorStatusBody = z.object({ delayMinutes: z.number().int().min(0).max(120).optional(), breakUntil: z.iso.datetime().nullable().optional() }).strict().refine(value => value.delayMinutes !== undefined || value.breakUntil !== undefined);

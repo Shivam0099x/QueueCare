@@ -5,6 +5,7 @@ import { Appointment, activeAppointmentStatuses } from '../models/Appointment.js
 import { Clinic } from '../models/Clinic.js';
 import { Doctor } from '../models/Doctor.js';
 import { IdempotencyRecord } from '../models/IdempotencyRecord.js';
+import { OutboxEvent } from '../models/OutboxEvent.js';
 import { Slot } from '../models/Slot.js';
 import { User } from '../models/User.js';
 import { AppError } from '../utils/errors.js';
@@ -64,6 +65,7 @@ export async function bookAppointment(patientId: string, input: BookingInput, ke
         if (!appointment) throw new Error('Appointment insert failed');
         const body = { appointment: appointmentProjection(appointment) };
         await IdempotencyRecord.create([{ actorId: patientId, scope, key, requestHash: hash, responseStatus: 201, responseBody: body, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) }], { session });
+        await OutboxEvent.create([{ eventKey: `appointment:${appointmentId}:booked`, aggregate: 'appointment', aggregateId: appointmentId, kind: 'booked', payload: { appointmentId: String(appointmentId) }, nextAttemptAt: new Date() }], { session });
         return { status: 201, body };
       });
     } catch (error) {

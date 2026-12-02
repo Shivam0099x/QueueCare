@@ -5,6 +5,8 @@ import { authenticate } from '../middleware/auth.js';
 import { credentialRateLimit, refreshRateLimit } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { emptyBody, emptyParams, emptyQuery, loginBody, registerBody } from '../validators/auth.js';
+import { profilePatch } from '../validators/management.js';
+import { updateMe } from '../services/management.js';
 
 export function authRouter(config: AppConfig): Router {
   const router = Router();
@@ -14,5 +16,6 @@ export function authRouter(config: AppConfig): Router {
   router.post('/auth/refresh', refreshRateLimit, validate({ body: emptyBody, query: emptyQuery, params: emptyParams }), ctrl.refresh);
   router.post('/auth/logout', validate({ body: emptyBody, query: emptyQuery, params: emptyParams }), ctrl.logoutUser);
   router.get('/me', authenticate(config), validate({ body: emptyBody.optional(), query: emptyQuery, params: emptyParams }), ctrl.me);
+  router.patch('/me', authenticate(config), validate({ body: profilePatch, query: emptyQuery, params: emptyParams }), async (req, res) => res.json(await updateMe(req.principal!, res.locals.input.body)));
   return router;
 }
