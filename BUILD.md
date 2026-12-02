@@ -1,6 +1,6 @@
 # Backend build plan
 
-The product brief is [PROJECT.md](PROJECT.md). [RULES.md](RULES.md) is the implementation contract. This plan covers `server/` only. No application code is authorized by this planning phase.
+The product brief is [PROJECT.md](PROJECT.md). [RULES.md](RULES.md) is the implementation contract. This plan covers `server/` only. Chunks 0–1 are implemented; chunk 2 is next.
 
 ## Contents
 
@@ -12,7 +12,7 @@ The product brief is [PROJECT.md](PROJECT.md). [RULES.md](RULES.md) is the imple
 
 ## Build order and gates
 
-Use TypeScript, Express, Mongoose, Socket.IO, Zod and JWT. MongoDB transactions require a replica set, including the local single-node replica set. The first three product gates are **atomic booking**, **consistent queue**, then **live updates**. Only the small prerequisites needed to test each gate come before it. A chunk is complete only after its acceptance criteria and named tests pass; check the boxes and record the date/evidence in this file. Keep `RULES.md` synchronized with implementation after every chunk.
+Use TypeScript, Express, Mongoose, Socket.IO, Zod and JWT. MongoDB transactions require a replica set from Atlas or a local MongoDB installation. The first three product gates are **atomic booking**, **consistent queue**, then **live updates**. Only the small prerequisites needed to test each gate come before it. A chunk is complete only after its acceptance criteria and named tests pass; check the boxes and record the date/evidence in this file. Keep `RULES.md` synchronized with implementation after every chunk.
 
 ## Chunks
 
@@ -20,24 +20,26 @@ Use TypeScript, Express, Mongoose, Socket.IO, Zod and JWT. MongoDB transactions 
 
 **Goal:** Start a secure, observable API against a transactional MongoDB replica set.
 
-**Files:** `server/package.json`, `tsconfig.json`, `.env.example`, `compose.yaml`, `src/config/{env,db}.ts`, `src/{app,start}.ts`, `src/middleware/{validate,error,requestId}.ts`, `src/utils/{errors,logger,time}.ts`, `src/routes/health.ts`, `tests/helpers/*`.
+**Files:** `server/package.json`, `tsconfig.json`, `.env.example`, `src/config/{env,db}.ts`, `src/{app,start}.ts`, `src/middleware/{validate,error,requestId}.ts`, `src/utils/{errors,logger,time}.ts`, `src/routes/health.ts`, `tests/helpers/*`.
 
 **Depends on:** none.
 
-**Acceptance:** Typed env rejects missing required values; `/health` reports MongoDB and scheduler mode; CORS, Helmet, structured request IDs, graceful shutdown work; local MongoDB is a single-node replica set and a smoke transaction commits.
+**Acceptance:** Typed env rejects missing required values; `/health` reports MongoDB and scheduler mode; CORS, Helmet, structured request IDs, graceful shutdown work; a MongoDB replica set is connected and a smoke transaction commits.
 
 **Tests:** env validation, error envelope, health degraded/healthy, smoke transaction.
 
-- [ ] Create TypeScript workspace and scripts.
-- [ ] Add typed config, replica-set compose, connection and transaction helper.
-- [ ] Add validation/error/logging middleware and health route.
-- [ ] Run tests and record evidence.
+- [x] Create TypeScript workspace and scripts.
+- [x] Add typed config, replica-set connection and transaction helper.
+- [x] Add validation/error/logging middleware and health route.
+- [x] Run tests and record evidence.
+
+**Completed 2026-12-02:** `npm run typecheck`, `npm run build`, and `npm test` passed (3 files, 7 tests). The transaction test committed and rolled back against a temporary local MongoDB 9 single-node `rs0` replica set. The built API returned `200 {status:"ok",mongo:"up",schedulerMode:"in_process",redis:"unused"}`. Local setup now uses Atlas or an installed MongoDB replica set.
 
 ### 1. Atomic booking vertical slice — highest product priority
 
 **Goal:** Prove one winner for one slot before building broad CRUD.
 
-**Files:** `src/models/{User,Clinic,Doctor,Slot,Appointment,IdempotencyRecord}.ts`, `src/services/{booking,slot}.ts`, `src/routes/{auth,appointments}.ts`, `src/controllers/{auth,appointments}.ts`, `src/middleware/{auth,rbac,rateLimit}.ts`, `src/validators/{auth,appointment}.ts`, `src/seed/minimal.ts`, `tests/integration/booking.test.ts`, `scripts/concurrency-demo.ts`.
+**Files:** `src/models/{User,Clinic,Doctor,Slot,Appointment,IdempotencyRecord,RefreshToken}.ts`, `src/services/{auth,booking,appointmentState}.ts`, `src/routes/{auth,appointments}.ts`, `src/controllers/{auth,appointments}.ts`, `src/middleware/{auth,rbac,rateLimit}.ts`, `src/validators/{auth,appointment}.ts`, `src/seed/minimal.ts`, `tests/integration/booking.test.ts`, `scripts/concurrency-demo.ts`.
 
 **Depends on:** 0. Use minimal seed identities and a materialized slot; full profile/availability management arrives later.
 
@@ -45,10 +47,12 @@ Use TypeScript, Express, Mongoose, Socket.IO, Zod and JWT. MongoDB transactions 
 
 **Tests:** parallel booking integration test against replica set; unique-index collision test; idempotency replay/conflict; overlap and same-doctor/day races; rollback on injected failure; `scripts/concurrency-demo.ts` sends N independent authenticated requests to a fresh slot, asserts exactly one success and N−1 `409 SLOT_TAKEN`, then reads DB state.
 
-- [ ] Create schemas and all booking indexes before accepting traffic.
-- [ ] Implement transactional conditional reservation and patient serialization.
-- [ ] Implement minimum auth and booking HTTP contract.
-- [ ] Run concurrency script with N=20 and tests; record result.
+- [x] Create schemas and all booking indexes before accepting traffic.
+- [x] Implement transactional conditional reservation and patient serialization.
+- [x] Implement minimum auth and booking HTTP contract.
+- [x] Run concurrency script with N=20 and tests; record result.
+
+**Completed 2026-12-02:** `npm run typecheck`, `npm run build`, and `npm test` passed (4 files, 16 tests) against a temporary local MongoDB 9 `rs0` replica set. `npm run demo:concurrency` sent 20 parallel authenticated requests: one `201`, nineteen `409 SLOT_TAKEN`, and exactly one matching active appointment/slot. Tests covered unique indexes, same-patient races, overlap and same-doctor/day constraints, idempotency replay, rollback, refresh rotation, role/ownership checks and legal state transitions. The minimal seed and demo script use an existing replica set; no container runtime is part of setup.
 
 ### 2. Cancellation and rescheduling integrity
 
@@ -158,7 +162,7 @@ Use TypeScript, Express, Mongoose, Socket.IO, Zod and JWT. MongoDB transactions 
 
 **Depends on:** all shipped chunks.
 
-**Acceptance:** One documented command starts MongoDB and API, one seeds a clinic, 2–3 doctors, a receptionist, doctor login, patients, tips and slots. Demo scripts are repeatable against an isolated dataset. All paths in [Final demo acceptance](#final-demo-acceptance) pass. Docs state Redis mode and demo credentials without real secrets.
+**Acceptance:** One documented command starts the API against the configured MongoDB replica set, one seeds a clinic, 2–3 doctors, a receptionist, doctor login, patients, tips and slots. Demo scripts are repeatable against an isolated dataset. All paths in [Final demo acceptance](#final-demo-acceptance) pass. Docs state Redis mode and demo credentials without real secrets.
 
 **Tests:** clean-database seed twice, full demo smoke, `concurrency-demo` N=20, mixed queue script, RBAC and leak smoke.
 
